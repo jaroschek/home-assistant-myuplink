@@ -18,6 +18,13 @@ from .entity import MyUplinkDeviceEntity
 
 PARALLEL_UPDATES = 0
 
+# Home Assistant 2026.11 added native_* temperature attributes to water heater
+# entities and deprecated the old names, which log a warning and stop working in
+# 2027.11. Older Home Assistant versions only know the old names.
+NATIVE_TEMPERATURE_ATTRS = hasattr(
+    WaterHeaterEntity, "_attr_native_current_temperature"
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -57,13 +64,21 @@ class MyUplinkWaterHeaterEntity(MyUplinkDeviceEntity, WaterHeaterEntity):
         self._attr_max_temp = (
             parameter_map[527].max_value * parameter_map[527].scale_value
         )
-        self._attr_current_temperature = parameter_map[528].value
-        self._attr_target_temperature = parameter_map[527].value
-        self._attr_target_temperature_high = self._attr_target_temperature
-        self._attr_target_temperature_low = (
-            self._attr_target_temperature - parameter_map[516].value
-        )
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        current_temperature = parameter_map[528].value
+        target_temperature = parameter_map[527].value
+        target_temperature_low = target_temperature - parameter_map[516].value
+        if NATIVE_TEMPERATURE_ATTRS:
+            self._attr_native_current_temperature = current_temperature
+            self._attr_native_target_temperature = target_temperature
+            self._attr_native_target_temperature_high = target_temperature
+            self._attr_native_target_temperature_low = target_temperature_low
+            self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+        else:
+            self._attr_current_temperature = current_temperature
+            self._attr_target_temperature = target_temperature
+            self._attr_target_temperature_high = target_temperature
+            self._attr_target_temperature_low = target_temperature_low
+            self._attr_temperature_unit = UnitOfTemperature.CELSIUS
         operation_types = []
         for enum in parameter_map[500].enum_values:
             operation_types.append(enum["text"])

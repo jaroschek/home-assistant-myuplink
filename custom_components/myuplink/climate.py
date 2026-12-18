@@ -18,6 +18,11 @@ from .api import Device, System, Zone
 from .const import DOMAIN
 from .entity import MyUplinkZoneEntity
 
+# Home Assistant 2026.11 added native_* temperature attributes to climate entities
+# and deprecated the old names, which log a warning and stop working in 2027.11.
+# Older Home Assistant versions only know the old names.
+NATIVE_TEMPERATURE_ATTRS = hasattr(ClimateEntity, "_attr_native_current_temperature")
+
 THERMOSTAT_MODE_MAP: dict[str, HVACMode] = {
     "off": HVACMode.OFF,
     "auto": HVACMode.AUTO,
@@ -76,11 +81,17 @@ class MyUplinkZoneClimateEntity(MyUplinkZoneEntity, ClimateEntity):
             self._attr_hvac_modes = [THERMOSTAT_MODE_MAP.get(zone.mode)]
         self._attr_hvac_mode = THERMOSTAT_MODE_MAP.get(zone.mode)
 
-        self._attr_current_temperature = zone.temperature
-        if zone.is_celsius:
-            self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        unit = (
+            UnitOfTemperature.CELSIUS
+            if zone.is_celsius
+            else UnitOfTemperature.FAHRENHEIT
+        )
+        if NATIVE_TEMPERATURE_ATTRS:
+            self._attr_native_current_temperature = zone.temperature
+            self._attr_native_temperature_unit = unit
         else:
-            self._attr_temperature_unit = UnitOfTemperature.FAHRENHEIT
+            self._attr_current_temperature = zone.temperature
+            self._attr_temperature_unit = unit
 
         if (zone.indoor_humidity is not None) and (zone.indoor_humidity != 0):
             self._attr_current_humidity = zone.indoor_humidity
@@ -89,11 +100,18 @@ class MyUplinkZoneClimateEntity(MyUplinkZoneEntity, ClimateEntity):
         if zone.setpoint_range_min is not None:
             self._attr_min_temp = zone.setpoint_range_min
         if zone.setpoint is not None:
-            self._attr_target_temperature = zone.setpoint
+            self._set_target_temperature(zone.setpoint)
         if zone.setpoint_heating is not None and zone.mode in ("heat", "heatcool"):
-            self._attr_target_temperature = zone.setpoint_heating
+            self._set_target_temperature(zone.setpoint_heating)
         if zone.setpoint_cooling is not None and zone.mode in ("cool", "heatcool"):
-            self._attr_target_temperature = zone.setpoint_cooling
+            self._set_target_temperature(zone.setpoint_cooling)
+
+    def _set_target_temperature(self, temperature: float) -> None:
+        """Set the target temperature under the name Home Assistant expects."""
+        if NATIVE_TEMPERATURE_ATTRS:
+            self._attr_native_target_temperature = temperature
+        else:
+            self._attr_target_temperature = temperature
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set new target temperature."""
@@ -104,7 +122,7 @@ class MyUplinkZoneClimateEntity(MyUplinkZoneEntity, ClimateEntity):
             await self._zone.update_zone_property("setpointHeat", temperature)
         elif self._zone.mode == "cool":
             await self._zone.update_zone_property("setpointCool", temperature)
-        self._attr_target_temperature = temperature
+        self._set_target_temperature(temperature)
         self.async_write_ha_state()
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
