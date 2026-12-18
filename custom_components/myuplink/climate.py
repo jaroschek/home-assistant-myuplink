@@ -73,13 +73,16 @@ class MyUplinkZoneClimateEntity(MyUplinkZoneEntity, ClimateEntity):
 
         self._attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
 
-        if zone.supported_modes is not None and zone.supported_modes != "":
-            self._attr_hvac_modes = [
-                THERMOSTAT_MODE_MAP[mode] for mode in zone.supported_modes.split(",")
-            ]
-        elif zone.mode is not None:
-            self._attr_hvac_modes = [THERMOSTAT_MODE_MAP.get(zone.mode)]
-        self._attr_hvac_mode = THERMOSTAT_MODE_MAP.get(zone.mode)
+        # Some zones report additional modes such as "on" with no HVAC equivalent.
+        self._attr_hvac_mode = THERMOSTAT_MODE_MAP.get(zone.mode or "")
+        modes: list[HVACMode] = []
+        for name in (zone.supported_modes or "").split(","):
+            mode = THERMOSTAT_MODE_MAP.get(name.strip())
+            if mode is not None and mode not in modes:
+                modes.append(mode)
+        if not modes and self._attr_hvac_mode is not None:
+            modes.append(self._attr_hvac_mode)
+        self._attr_hvac_modes = modes
 
         unit = (
             UnitOfTemperature.CELSIUS
