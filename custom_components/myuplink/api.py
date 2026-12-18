@@ -461,9 +461,9 @@ class Zone:
         return self.raw_data.get("supportedModes")
 
     @property
-    def mode(self) -> str:
+    def mode(self) -> str | None:
         """Return the current mode of the zone."""
-        return self.raw_data["mode"]
+        return self.raw_data.get("mode")
 
     @property
     def temperature(self) -> float | None:

@@ -51,15 +51,15 @@ This can happen when the device is integrated poorly with the myUpLink-API, or i
 
 See the debugging section below to find some useful info about the offending data point.
 
-Writable numeric temperature points are exposed as number controls even when
-the API omits both minimum and maximum values (for example, iGate 2.0 heat/cool
-setpoints). In that case, the existing number implementation uses Home
-Assistant's default range of 0–100 in the point's native temperature unit;
-these are UI defaults, not manufacturer-specified limits. The API's step and
-scale metadata are still used. Reload the integration after upgrading to
-discover these controls. An existing sensor may remain as an unavailable
-entity, and automations using that sensor must be updated to use the new number
-entity.
+Writable numeric temperature points such as the iGate 2.0 heat and cool
+setpoints appear as number controls even when myUplink reports no minimum or
+maximum. Home Assistant then uses its default range of 0–100 in the device's
+native unit (°C or °F). The device may accept a narrower range. The API's step
+and scale still apply.
+
+Reload the integration after upgrading to discover these controls. If the
+previous sensor becomes unavailable, update automations that reference it to
+use the new number entity.
 
 ## Debugging misbehaving entities
 
